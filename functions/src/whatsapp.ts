@@ -6,7 +6,7 @@ let whatsappClient: any = null;
 
 async function getWaAutomate() {
   if (!waAutomateModule) {
-    waAutomateModule = await import("@open-wa/wa-automate");
+    throw new Error("WhatsApp automation disabled until secure integration is configured");
   }
   return waAutomateModule;
 }
