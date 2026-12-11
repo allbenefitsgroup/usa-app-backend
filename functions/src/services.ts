@@ -4,6 +4,7 @@ import { GetCommand, PutCommand, ScanCommand, UpdateCommand, DeleteCommand, Quer
 import { generateUid } from "./auth";
 import { ClientService } from "./models";
 import { uploadToS3 } from "./s3Upload";
+import { createSignedDownloadUrl } from "./s3SignedUrl";
 
 export async function handleGetMyServices(req: Request, res: Response) {
   try {
@@ -725,5 +726,85 @@ export async function handleBulkImportServices(req: Request, res: Response) {
   } catch (error: any) {
     console.error("BulkImportServices error:", error);
     res.status(500).json({ error: { message: error.message || "Internal server error", status: "INTERNAL" } });
+  }
+}
+
+
+export async function handleGetServiceFileUrl(req: Request, res: Response) {
+  try {
+    const auth = (req as any).authContext;
+    if (!auth) {
+      res.status(401).json({ error: { message: "Unauthorized" } });
+      return;
+    }
+
+    const serviceId = req.params.serviceId;
+    const fileUrl = req.query.url;
+
+    if (typeof fileUrl !== "string" || !fileUrl) {
+      res.status(400).json({ error: { message: "File URL required" } });
+      return;
+    }
+
+    const result = await ddb.send(new GetCommand({
+      TableName: SERVICES_TABLE,
+      Key: { id: serviceId },
+    }));
+
+    const service = result.Item;
+    if (!service) {
+      res.status(404).json({ error: { message: "Service not found" } });
+      return;
+    }
+
+    const allowed = service.userId === auth.uid ||
+      ["seller", "admin"].includes(auth.role);
+
+    if (!allowed) {
+      res.status(403).json({ error: { message: "Forbidden" } });
+      return;
+    }
+
+    const files = [
+      ...(Array.isArray(service.serviceImages) ? service.serviceImages : []),
+      ...(Array.isArray(service.serviceDocuments) ? service.serviceDocuments : []),
+    ];
+
+    if (!files.includes(fileUrl)) {
+      res.status(404).json({ error: { message: "File not found in service" } });
+      return;
+    }
+
+    const bucket = process.env.S3_BUCKET_NAME;
+    const region = process.env.AWS_REGION || "us-east-2";
+
+    if (!bucket) {
+      throw new Error("S3_BUCKET_NAME is required");
+    }
+
+    const parsed = new URL(fileUrl);
+    const expectedHost = `${bucket}.s3.${region}.amazonaws.com`;
+
+    if (parsed.protocol !== "https:" ||
+        parsed.hostname !== expectedHost ||
+        parsed.search ||
+        parsed.hash) {
+      res.status(400).json({ error: { message: "Invalid S3 URL" } });
+      return;
+    }
+
+    const key = decodeURIComponent(parsed.pathname.slice(1));
+
+    if (!key.startsWith("services/images/") &&
+        !key.startsWith("services/documents/")) {
+      res.status(400).json({ error: { message: "Invalid file path" } });
+      return;
+    }
+
+    const signedUrl = await createSignedDownloadUrl(key);
+    res.json({ ok: true, url: signedUrl, expiresIn: 300 });
+  } catch (error) {
+    console.error("Signed file URL error:", error);
+    res.status(500).json({ error: { message: "Internal server error" } });
   }
 }

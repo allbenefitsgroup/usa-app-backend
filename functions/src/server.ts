@@ -45,6 +45,7 @@ import {
   handleDeleteService,
   handleBulkImportServices,
   handleUploadServiceFiles,
+  handleGetServiceFileUrl,
 } from "./services";
 import { handleGenerateSellerQR, handleGetPublicSellerProfile } from "./qr";
 import { startPaymentReminderScheduler } from "./notifications";
@@ -139,16 +140,16 @@ app.get("/api/auth/me", requireAuth, (req, res, next) => { handleGetMe(req, res)
 app.get("/api/service-catalog", handleListServiceCatalog);
 
 // Admin service catalog CRUD
-app.get("/api/admin/service-catalog", requireAuth, handleListAllCatalogItems);
-app.post("/api/admin/service-catalog", requireAuth, handleCreateCatalogItem);
-app.put("/api/admin/service-catalog/:id", requireAuth, handleUpdateCatalogItem);
-app.delete("/api/admin/service-catalog/:id", requireAuth, handleDeleteCatalogItem);
+app.get("/api/admin/service-catalog", requireAuth, requireAdmin, handleListAllCatalogItems);
+app.post("/api/admin/service-catalog", requireAuth, requireAdmin, handleCreateCatalogItem);
+app.put("/api/admin/service-catalog/:id", requireAuth, requireAdmin, handleUpdateCatalogItem);
+app.delete("/api/admin/service-catalog/:id", requireAuth, requireAdmin, handleDeleteCatalogItem);
 
 // Admin users list (with optional role filter)
-app.get("/api/admin/users", requireAuth, handleListUsers);
-app.get("/api/admin/users/:id", requireAuth, handleGetUser);
-app.post("/api/admin/users", requireAuth, handleCreateUser);
-app.delete("/api/admin/users/:id", requireAuth, handleDeleteUser);
+app.get("/api/admin/users", requireAuth, requireAdmin, handleListUsers);
+app.get("/api/admin/users/:id", requireAuth, requireAdmin, handleGetUser);
+app.post("/api/admin/users", requireAuth, requireAdmin, handleCreateUser);
+app.delete("/api/admin/users/:id", requireAuth, requireAdmin, handleDeleteUser);
 
 // Public user endpoint (for any authenticated user)
 app.get("/api/users/:id", requireAuth, handleGetUserPublic);
@@ -165,19 +166,21 @@ app.get("/api/public/sellers/:id", handleGetPublicSellerProfile);
 
 // Client services endpoints
 app.get("/api/my-services", requireAuth, handleGetMyServices);
-app.post("/api/admin/services", requireAuth, upload.array("files", 10), handleCreateService);
-app.get("/api/admin/services", requireAuth, handleListAllServices);
-app.get("/api/admin/services/:id", requireAuth, handleGetService);
-app.put("/api/admin/services/:id", requireAuth, upload.array("files", 10), handleUpdateService);
-app.delete("/api/admin/services/:id", requireAuth, handleDeleteService);
-app.post("/api/admin/services/bulk", requireAuth, handleBulkImportServices);
+app.post("/api/admin/services", requireAuth, requireAdmin, upload.array("files", 10), handleCreateService);
+app.get("/api/admin/services", requireAuth, requireAdmin, handleListAllServices);
+app.get("/api/admin/services/:id", requireAuth, requireAdmin, handleGetService);
+app.put("/api/admin/services/:id", requireAuth, requireAdmin, upload.array("files", 10), handleUpdateService);
+app.delete("/api/admin/services/:id", requireAuth, requireAdmin, handleDeleteService);
+app.post("/api/admin/services/bulk", requireAuth, requireAdmin, handleBulkImportServices);
 
 // Alias for frontend compatibility
-app.post("/api/admin/client-services", requireAuth, upload.array("files", 10), handleCreateService);
-app.get("/api/admin/client-services", requireAuth, handleListAllServices);
-app.get("/api/admin/client-services/:id", requireAuth, handleGetService);
-app.put("/api/admin/client-services/:id", requireAuth, upload.array("files", 10), handleUpdateService);
-app.delete("/api/admin/client-services/:id", requireAuth, handleDeleteService);
+app.post("/api/admin/client-services", requireAuth, requireAdmin, upload.array("files", 10), handleCreateService);
+app.get("/api/admin/client-services", requireAuth, requireAdmin, handleListAllServices);
+app.get("/api/admin/client-services/:id", requireAuth, requireAdmin, handleGetService);
+app.put("/api/admin/client-services/:id", requireAuth, requireAdmin, upload.array("files", 10), handleUpdateService);
+app.delete("/api/admin/client-services/:id", requireAuth, requireAdmin, handleDeleteService);
+
+app.get("/api/services/:serviceId/files/signed-url", requireAuth, handleGetServiceFileUrl);
 
 // Upload files to an existing service (frontend-facing)
 app.post("/api/services/:serviceId/files", requireAuth, upload.fields([{ name: "images", maxCount: 10 }, { name: "documents", maxCount: 10 }]), handleUploadServiceFiles);
@@ -240,7 +243,7 @@ app.get("/api/admin/recommendations", requireAuth, requireAdmin, async (_req: Re
     res.status(500).json({ error: { message: error.message || "Internal error", status: "INTERNAL" } });
   }
 });
-app.post("/api/admin/recommendations", upload.single("image"), async (req: Request, res: Response) => {
+app.post("/api/admin/recommendations", requireAuth, requireAdmin, upload.single("image"), async (req: Request, res: Response) => {
   try {
     const imageUrl = await resolveImageUrl(req);
 
